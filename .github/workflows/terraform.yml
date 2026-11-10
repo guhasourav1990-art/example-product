@@ -1,0 +1,76 @@
+# Calls the platform's shared workflows. This file is the whole pipeline for the product's infrastructure.
+# Pull request: plan dev, stage and prod. Merge to main: apply dev, then stage. Prod: see terraform-prod.yml.
+# Every account id and role below is a placeholder.
+
+name: terraform
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+jobs:
+  plan-dev:
+    permissions: { id-token: write, contents: read }
+    uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-plan.yml@v1
+    with:
+      working-directory: envs/dev
+      environment-label: dev
+      role-arn: arn:aws:iam::444444444444:role/TerraformPipeline
+    secrets:
+      modules-token: ${{ secrets.MODULES_READ_TOKEN }}
+
+  plan-stage:
+    permissions: { id-token: write, contents: read }
+    uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-plan.yml@v1
+    with:
+      working-directory: envs/stage
+      environment-label: stage
+      role-arn: arn:aws:iam::555555555555:role/TerraformPipeline
+    secrets:
+      modules-token: ${{ secrets.MODULES_READ_TOKEN }}
+
+  # Prod is planned on every pull request with a read-only role so reviewers see its impact. Never applied from here.
+  plan-prod:
+    permissions: { id-token: write, contents: read }
+    uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-plan.yml@v1
+    with:
+      working-directory: envs/prod
+      environment-label: prod
+      role-arn: arn:aws:iam::666666666666:role/TerraformPlanReadOnly
+    secrets:
+      modules-token: ${{ secrets.MODULES_READ_TOKEN }}
+
+  apply-dev:
+    if: github.event_name == 'push'
+    needs: [plan-dev]
+    permissions: { id-token: write, contents: read, actions: read }
+    uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-apply.yml@v1
+    with:
+      working-directory: envs/dev
+      environment-label: dev
+      github-environment: dev
+      role-arn: arn:aws:iam::444444444444:role/TerraformPipeline
+      ref: ${{ github.sha }}
+      plan-artifact-name: ${{ needs.plan-dev.outputs.artifact-name }}
+      plan-run-id: ${{ github.run_id }}
+    secrets:
+      modules-token: ${{ secrets.MODULES_READ_TOKEN }}
+
+  apply-stage:
+    if: github.event_name == 'push'
+    needs: [plan-stage, apply-dev]
+    permissions: { id-token: write, contents: read, actions: read }
+    uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-apply.yml@v1
+    with:
+      working-directory: envs/stage
+      environment-label: stage
+      github-environment: stage
+      role-arn: arn:aws:iam::555555555555:role/TerraformPipeline
+      ref: ${{ github.sha }}
+      plan-artifact-name: ${{ needs.plan-stage.outputs.artifact-name }}
+      plan-run-id: ${{ github.run_id }}
+    secrets:
+      modules-token: ${{ secrets.MODULES_READ_TOKEN }}
