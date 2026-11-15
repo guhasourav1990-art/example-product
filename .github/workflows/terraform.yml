@@ -1,6 +1,7 @@
 # Calls the platform's shared workflows. This file is the whole pipeline for the product's infrastructure.
 # Pull request: plan dev, stage and prod. Merge to main: apply dev, then stage. Prod: see terraform-prod.yml.
-# Every account id and role below is a placeholder.
+# Every account id and role below is a placeholder, so the jobs are skipped until the repository
+# variable AWS_ACCOUNTS_READY is set to "true". That keeps the pipeline readable without a run that can only fail.
 
 name: terraform
 
@@ -13,6 +14,7 @@ permissions: {}
 
 jobs:
   plan-dev:
+    if: vars.AWS_ACCOUNTS_READY == 'true'
     permissions: { id-token: write, contents: read }
     uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-plan.yml@v1
     with:
@@ -23,6 +25,7 @@ jobs:
       modules-token: ${{ secrets.MODULES_READ_TOKEN }}
 
   plan-stage:
+    if: vars.AWS_ACCOUNTS_READY == 'true'
     permissions: { id-token: write, contents: read }
     uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-plan.yml@v1
     with:
@@ -34,6 +37,7 @@ jobs:
 
   # Prod is planned on every pull request with a read-only role so reviewers see its impact. Never applied from here.
   plan-prod:
+    if: vars.AWS_ACCOUNTS_READY == 'true'
     permissions: { id-token: write, contents: read }
     uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-plan.yml@v1
     with:
@@ -44,7 +48,7 @@ jobs:
       modules-token: ${{ secrets.MODULES_READ_TOKEN }}
 
   apply-dev:
-    if: github.event_name == 'push'
+    if: vars.AWS_ACCOUNTS_READY == 'true' && github.event_name == 'push'
     needs: [plan-dev]
     permissions: { id-token: write, contents: read, actions: read }
     uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-apply.yml@v1
@@ -60,7 +64,7 @@ jobs:
       modules-token: ${{ secrets.MODULES_READ_TOKEN }}
 
   apply-stage:
-    if: github.event_name == 'push'
+    if: vars.AWS_ACCOUNTS_READY == 'true' && github.event_name == 'push'
     needs: [plan-stage, apply-dev]
     permissions: { id-token: write, contents: read, actions: read }
     uses: guhasourav1990-art/platform-workflows/.github/workflows/terraform-apply.yml@v1
